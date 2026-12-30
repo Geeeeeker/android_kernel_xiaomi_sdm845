@@ -1,0 +1,61 @@
+name: Extract System Image from LineageOS ZIP
+
+on:
+  workflow_dispatch:  # 手动触发，方便随时运行
+
+jobs:
+  extract-system:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Install Brotli
+        run: sudo apt-get update && sudo apt-get install -y brotli
+
+      - name: Download ROM ZIP
+        run: |
+          wget -q "https://github.com/Geeeeeker/android_kernel_xiaomi_sdm845/releases/download/polaris-releases-2024/lineage-23.2-20260411-UNOFFICIAL-polaris.zip" -O rom.zip
+
+      - name: Extract system.new.dat.br and system.transfer.list
+        run: |
+          # 只解压需要的两个文件，节省时间和空间
+          unzip -j rom.zip "system.new.dat.br" "system.transfer.list" -d ./extracted/
+
+      - name: Decompress system.new.dat.br
+        run: |
+          cd extracted
+          brotli -d system.new.dat.br -o system.new.dat
+
+      - name: Clone sdat2img
+        run: git clone https://github.com/xpirt/sdat2img.git
+
+      - name: Convert to system.img
+        run: |
+          python3 sdat2img/sdat2img.py \
+            extracted/system.transfer.list \
+            extracted/system.new.dat \
+            system.img
+
+      - name: Upload system.img as Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: system-img
+          path: system.img
+          compression-level: 0  # 镜像本身已压缩，再压收益不大
+
+      # 可选：如果文件较大，也可以直接发布到 Release
+      # 这里留出注释，需要时可启用
+      # - name: Create Release
+      #   uses: softprops/action-gh-release@v2
+      #   with:
+      #     tag_name: system-img-${{ github.run_number }}
+      #     files: system.img
+      #   env:
+      #     GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
